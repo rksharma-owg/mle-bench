@@ -1,0 +1,44 @@
+name: MLE-bench 152 follow-up
+
+on:
+  push:
+    branches: [validation/mle-bench-152-blanks]
+    paths: ['.github/workflows/mle-bench-152-blanks.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    name: pandas ${{ matrix.pandas }}
+    strategy:
+      fail-fast: false
+      matrix:
+        pandas: ['2.3.3', '3.0.3']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 44ef62f44c669fc19f14b8f0f1c0461eacddd7a1
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12.13'
+      - name: Verify source and merge with current upstream
+        run: |
+          test "$(git rev-parse HEAD)" = 44ef62f44c669fc19f14b8f0f1c0461eacddd7a1
+          git fetch --no-tags https://github.com/openai/mle-bench.git main
+          test "$(git rev-parse FETCH_HEAD)" = 3f3a50b15ed3a7362562dd3153bae373dde8f4d5
+          git -c user.name=preflight -c user.email=preflight@example.invalid merge --no-commit --no-ff FETCH_HEAD
+          git write-tree
+      - name: Install grading and formatter dependencies
+        env:
+          PANDAS_VERSION: ${{ matrix.pandas }}
+        run: python -m pip install "pandas==$PANDAS_VERSION" scikit-learn==1.9.0 py7zr pyyaml tqdm pytest black==22.8.0 isort==5.12.0
+      - name: Offline grader regressions
+        run: python -m pytest -q tests/unit/test_text_normalization.py
+      - name: Format and import order
+        run: |
+          black --check --line-length=100 mlebench/competitions/text-normalization-challenge-english-language/grade.py mlebench/competitions/text-normalization-challenge-russian-language/grade.py tests/unit/test_text_normalization.py
+          isort --check-only --profile=black --line-length=100 mlebench/competitions/text-normalization-challenge-english-language/grade.py mlebench/competitions/text-normalization-challenge-russian-language/grade.py tests/unit/test_text_normalization.py
